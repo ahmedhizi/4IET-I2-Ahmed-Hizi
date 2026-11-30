@@ -1,0 +1,43 @@
+services:
+
+  mysql-db:
+    image: mysql:8.0
+    container_name: mysql-db
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: test_db
+    ports:
+      - "3307:3306"            # 3307 côté hôte pour éviter un conflit avec un MySQL local
+    volumes:
+      - mysql-data:/var/lib/mysql   # volume persistant
+    networks:
+      - app-net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend            # ou : image: <user_dockerhub>/gestion-projets-backend:latest
+    container_name: backend
+    depends_on:
+      mysql-db:
+        condition: service_healthy   # démarre seulement quand MySQL est prêt
+    environment:
+      # Remplace spring.datasource.* de application.properties (localhost -> nom du service)
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql-db:3306/test_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false"
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+    ports:
+      - "8085:8080"            # 8085 côté hôte car Jenkins occupe déjà le 8080
+    networks:
+      - app-net
+    restart: on-failure
+
+networks:
+  app-net:
+    driver: bridge
+
+volumes:
+  mysql-data:

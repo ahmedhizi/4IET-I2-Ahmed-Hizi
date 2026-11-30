@@ -1,52 +1,45 @@
 // =============================================================================
-//  Pipeline Jenkins - BACKEND (Spring Boot / Maven / Java 17)
-//  Dépôt : DevOps-AppGestionDesProjets   |   Module : backend/
-//
-//  1. Déclenchement automatique à chaque push GitHub (webhook)
-//  2. Récupération du projet depuis GitHub
-//  3. Exécution des tests unitaires
-//  4. Génération du livrable (JAR) dans backend/target
+//  Pipeline Jenkins - BACKEND (Spring Boot / Maven / Docker)
+//  1. Déclenchement automatique sur push GitHub
+//  2. Récupération du projet
+//  3. Tests unitaires
+//  4. Livrable JAR dans backend/target
+//  5. Build de l'image Docker
+//  6. Push de l'image sur Docker Hub
 // =============================================================================
 pipeline {
     agent any
 
-    // --- Outils déclarés dans : Manage Jenkins > Tools -----------------------
-    //     (adapter les noms 'Maven3' et 'JDK17' à votre configuration)
+    // Gardez ici les noms d'outils configurés dans Manage Jenkins > Tools
     tools {
         maven 'M3'
         jdk   'JDK21'
     }
 
-    // --- 1) Détection du push GitHub -----------------------------------------
-    //     Nécessite le plugin "GitHub" + un webhook GitHub pointant vers
-    //     http://<URL_JENKINS>/github-webhook/
     triggers {
         githubPush()
     }
 
     options {
+        skipDefaultCheckout(true)          // le checkout est fait explicitement ci-dessous
         disableConcurrentBuilds()
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
     environment {
-        // TODO : remplacer par l'URL de VOTRE dépôt GitHub
-        REPO_URL   = 'https://github.com/ahmedhizi/4IET-I2-Ahmed-Hizi.git'
-        BRANCH     = 'master'
-        BACKEND_DIR = 'backend'
+        BACKEND_DIR      = 'backend'
+        IMAGE_NAME       = 'gestion-projets-backend'
+        DOCKER_CRED_ID   = 'dockerhub-credentials'   // ID des credentials Jenkins
     }
 
     stages {
 
-        // --- 2) Récupération du projet depuis GitHub -------------------------
         stage('Checkout') {
             steps {
-                git branch: "${BRANCH}", url: "${REPO_URL}"
-                // Dépôt privé : ajouter  credentialsId: 'github-credentials'
+                checkout scm
             }
         }
 
-        // --- 3) Tests unitaires ----------------------------------------------
         stage('Tests unitaires') {
             steps {
                 dir("${BACKEND_DIR}") {
@@ -55,18 +48,15 @@ pipeline {
             }
             post {
                 always {
-                    // Publie le rapport de tests dans Jenkins
                     junit testResults: "${BACKEND_DIR}/target/surefire-reports/*.xml",
                           allowEmptyResults: true
                 }
             }
         }
 
-        // --- 4) Création du livrable dans le dossier target ------------------
         stage('Package') {
             steps {
                 dir("${BACKEND_DIR}") {
-                    // Les tests ont déjà été exécutés à l'étape précédente
                     sh 'mvn -B package -DskipTests'
                 }
             }
@@ -79,14 +69,41 @@ pipeline {
                                  fingerprint: true
             }
         }
+
+        // --- 5) Build de l'image Docker --------------------------------------
+        stage('Build image Docker') {
+            steps {
+                dir("${BACKEND_DIR}") {
+                    sh 'docker build -t ${IMAGE_NAME}:${BUILD_NUMBER} .'
+                }
+            }
+        }
+
+        // --- 6) Push sur Docker Hub ------------------------------------------
+        stage('Push Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: "${DOCKER_CRED_ID}",
+                                                  usernameVariable: 'DH_USER',
+                                                  passwordVariable: 'DH_PASS')]) {
+                    sh '''
+                        echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                        docker tag ${IMAGE_NAME}:${BUILD_NUMBER} $DH_USER/${IMAGE_NAME}:${BUILD_NUMBER}
+                        docker tag ${IMAGE_NAME}:${BUILD_NUMBER} $DH_USER/${IMAGE_NAME}:latest
+                        docker push $DH_USER/${IMAGE_NAME}:${BUILD_NUMBER}
+                        docker push $DH_USER/${IMAGE_NAME}:latest
+                    '''
+                }
+            }
+            post {
+                always {
+                    sh 'docker logout || true'
+                }
+            }
+        }
     }
 
     post {
-        success {
-            echo "Build OK - livrable : ${BACKEND_DIR}/target/backend-1.0.0.jar"
-        }
-        failure {
-            echo 'Build en échec - consulter la Console Output et le rapport de tests.'
-        }
+        success { echo 'Build OK - JAR dans backend/target, image poussée sur Docker Hub.' }
+        failure { echo 'Build en échec - consulter la Console Output.' }
     }
 }
