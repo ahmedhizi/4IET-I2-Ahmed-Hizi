@@ -73,24 +73,27 @@
         </dependency>
     </dependencies>
 
-    <build>
-	<plugin>
-	    <groupId>org.jacoco</groupId>
-	    <artifactId>jacoco-maven-plugin</artifactId>
-	    <version>0.8.13</version>
-	    <executions>
-	        <execution>
-	            <id>prepare-agent</id>
-	            <goals><goal>prepare-agent</goal></goals>
-	        </execution>
-	        <execution>
-	            <id>report</id>
-	            <phase>test</phase>
-	            <goals><goal>report</goal></goals>
-        	</execution>
-	    </executions>
-	</plugin>
+        <build>
         <plugins>
+            <!-- 1. Plugin JaCoCo (déplacé à l'intérieur de <plugins>) -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.13</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals><goal>prepare-agent</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals><goal>report</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- 2. Plugin Spring Boot -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
@@ -103,6 +106,8 @@
                     </excludes>
                 </configuration>
             </plugin>
+
+            <!-- 3. Plugin Maven Compiler -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
@@ -141,5 +146,4 @@
             </plugin>
         </plugins>
     </build>
-
 </project>
