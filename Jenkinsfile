@@ -11,7 +11,6 @@
 pipeline {
     agent any
 
-    // Gardez ici les noms d'outils configurés dans Manage Jenkins > Tools
     tools {
         maven 'M3'
         jdk   'JDK21'
@@ -22,7 +21,7 @@ pipeline {
     }
 
     options {
-        skipDefaultCheckout(true)          // le checkout est fait explicitement ci-dessous
+        skipDefaultCheckout(true)
         disableConcurrentBuilds()
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
@@ -30,8 +29,8 @@ pipeline {
     environment {
         BACKEND_DIR      = 'backend'
         IMAGE_NAME       = 'gestion-projets-backend'
-        DOCKER_CRED_ID   = 'dockerhub-credentials'   // ID des credentials Jenkins
-        SONAR_SERVER     = 'SonarQube'               // nom du serveur (Configurer le système)
+        DOCKER_CRED_ID   = 'dockerhub-credentials'
+        SONAR_SERVER     = 'SonarQube'
     }
 
     stages {
@@ -61,8 +60,8 @@ pipeline {
             steps {
                 dir("${BACKEND_DIR}") {
                     withSonarQubeEnv("${SONAR_SERVER}") {
-                        // SONAR_HOST_URL et SONAR_AUTH_TOKEN sont injectés par Jenkins
-                        sh 'mvn -B sonar:sonar -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_AUTH_TOKEN'
+                        // ✅ CORRECTION ICI : Utilisation du nom complet du plugin Maven Sonar
+                        sh 'mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_AUTH_TOKEN'
                     }
                 }
             }
@@ -71,7 +70,6 @@ pipeline {
         stage('Quality Gate') {
             steps {
                 timeout(time: 5, unit: 'MINUTES') {
-                    // Nécessite le webhook SonarQube -> Jenkins (/sonarqube-webhook/)
                     waitForQualityGate abortPipeline: true
                 }
             }
