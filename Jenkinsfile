@@ -2,10 +2,11 @@
 //  Pipeline Jenkins - BACKEND (Spring Boot / Maven / Docker)
 //  1. Déclenchement automatique sur push GitHub
 //  2. Récupération du projet
-//  3. Tests unitaires
-//  4. Livrable JAR dans backend/target
-//  5. Build de l'image Docker
-//  6. Push de l'image sur Docker Hub
+//  3. Tests unitaires (+ couverture JaCoCo)
+//  4. Analyse SonarQube + Quality Gate
+//  5. Livrable JAR dans backend/target (uniquement si Quality Gate OK)
+//  6. Build de l'image Docker
+//  7. Push de l'image sur Docker Hub
 // =============================================================================
 pipeline {
     agent any
@@ -30,6 +31,7 @@ pipeline {
         BACKEND_DIR      = 'backend'
         IMAGE_NAME       = 'gestion-projets-backend'
         DOCKER_CRED_ID   = 'dockerhub-credentials'   // ID des credentials Jenkins
+        SONAR_SERVER     = 'SonarQube'               // nom du serveur (Configurer le système)
     }
 
     stages {
@@ -50,6 +52,27 @@ pipeline {
                 always {
                     junit testResults: "${BACKEND_DIR}/target/surefire-reports/*.xml",
                           allowEmptyResults: true
+                }
+            }
+        }
+
+        // --- Atelier 6 : analyse de la qualité du code ------------------------
+        stage('SonarQube') {
+            steps {
+                dir("${BACKEND_DIR}") {
+                    withSonarQubeEnv("${SONAR_SERVER}") {
+                        // SONAR_HOST_URL et SONAR_AUTH_TOKEN sont injectés par Jenkins
+                        sh 'mvn -B sonar:sonar -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_AUTH_TOKEN'
+                    }
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    // Nécessite le webhook SonarQube -> Jenkins (/sonarqube-webhook/)
+                    waitForQualityGate abortPipeline: true
                 }
             }
         }
